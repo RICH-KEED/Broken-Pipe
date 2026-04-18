@@ -1,0 +1,17 @@
+[Unit]
+Description=NEXUS FastAPI Backend
+After=network.target docker.service
+Requires=docker.service
+
+[Service]
+User=azureuser
+WorkingDirectory=/home/azureuser/Broken-Pipe/backend
+EnvironmentFile=/home/azureuser/Broken-Pipe/backend/.env
+ExecStart=/home/azureuser/Broken-Pipe/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 9000
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
