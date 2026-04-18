@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NEXUS — Full System Design</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --bg2: #111118;
+    --bg3: #1a1a24;
+    --border: #ffffff12;
+    --border2: #ffffff22;
+    --text: #e8e6f0;
+    --muted: #7a7890;
+    --pink: #f06292;
+    --pink-dim: #f0629222;
+    --blue: #64b5f6;
+    --blue-dim: #64b5f622;
+    --teal: #4db6ac;
+    --teal-dim: #4db6ac22;
+    --amber: #ffb74d;
+    --amber-dim: #ffb74d22;
+    --purple: #ce93d8;
+    --purple-dim: #ce93d822;
+    --green: #81c784;
+    --green-dim: #81c78422;
+    --red: #ef9a9a;
+    --red-dim: #ef9a9a22;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 14px;
+    line-height: 1.7;
+  }
+
+  /* ── NAV ── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    background: #0a0a0fee;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 0;
+    padding: 0 32px;
+    backdrop-filter: blur(12px);
+    height: 52px;
+  }
+  .nav-logo {
+    font-family: var(--sans); font-weight: 800; font-size: 18px;
+    color: var(--pink); margin-right: 40px; letter-spacing: -0.5px;
+  }
+  nav a {
+    color: var(--muted); text-decoration: none; font-size: 12px;
+    padding: 0 14px; height: 52px; display: flex; align-items: center;
+    border-bottom: 2px solid transparent; transition: all 0.2s;
+    letter-spacing: 0.5px;
+  }
+  nav a:hover { color: var(--text); border-bottom-color: var(--border2); }
+
+  /* ── LAYOUT ── */
+  .page { max-width: 960px; margin: 0 auto; padding: 80px 32px 120px; }
+
+  /* ── HERO ── */
+  .hero {
+    padding: 80px 0 60px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 72px;
+  }
+  .hero-tag {
+    font-size: 11px; letter-spacing: 2px; color: var(--pink);
+    text-transform: uppercase; margin-bottom: 20px;
+  }
+  .hero h1 {
+    font-family: var(--sans); font-size: 56px; font-weight: 800;
+    line-height: 1.05; letter-spacing: -2px; margin-bottom: 20px;
+    color: #fff;
+  }
+  .hero h1 span { color: var(--pink); }
+  .hero-sub {
+    color: var(--muted); font-size: 15px; max-width: 600px; line-height: 1.8;
+  }
+  .badges { display: flex; gap: 10px; margin-top: 28px; flex-wrap: wrap; }
+  .badge {
+    font-size: 11px; padding: 4px 12px; border-radius: 4px;
+    letter-spacing: 0.5px; font-weight: 500;
+  }
+  .badge-pink  { background: var(--pink-dim);   color: var(--pink);   border: 1px solid #f0629240; }
+  .badge-blue  { background: var(--blue-dim);   color: var(--blue);   border: 1px solid #64b5f640; }
+  .badge-teal  { background: var(--teal-dim);   color: var(--teal);   border: 1px solid #4db6ac40; }
+  .badge-amber { background: var(--amber-dim);  color: var(--amber);  border: 1px solid #ffb74d40; }
+  .badge-purple{ background: var(--purple-dim); color: var(--purple); border: 1px solid #ce93d840; }
+  .badge-green { background: var(--green-dim);  color: var(--green);  border: 1px solid #81c78440; }
+
+  /* ── SECTION ── */
+  section { margin-bottom: 80px; }
+  .section-label {
+    font-size: 10px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 10px;
+  }
+  h2 {
+    font-family: var(--sans); font-size: 28px; font-weight: 800;
+    color: #fff; margin-bottom: 28px; letter-spacing: -0.5px;
+  }
+  h3 {
+    font-family: var(--sans); font-size: 18px; font-weight: 600;
+    color: var(--text); margin: 28px 0 12px;
+  }
+  p { color: var(--muted); margin-bottom: 14px; line-height: 1.8; }
+  strong { color: var(--text); font-weight: 500; }
+
+  /* ── CARDS ── */
+  .card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 24px 28px; margin-bottom: 16px;
+  }
+  .card-title {
+    font-family: var(--sans); font-size: 15px; font-weight: 600;
+    color: #fff; margin-bottom: 6px; display: flex; align-items: center; gap: 10px;
+  }
+  .card-sub { color: var(--muted); font-size: 13px; line-height: 1.7; }
+
+  /* ── MODULE CARDS ── */
+  .module {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 12px; margin-bottom: 20px; overflow: hidden;
+  }
+  .module-header {
+    padding: 20px 28px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: flex-start; gap: 16px;
+  }
+  .module-num {
+    font-size: 11px; font-weight: 700; letter-spacing: 1px;
+    padding: 4px 10px; border-radius: 4px; white-space: nowrap; margin-top: 2px;
+  }
+  .module-body { padding: 24px 28px; }
+  .module-goal {
+    background: var(--bg3); border-left: 3px solid var(--teal);
+    padding: 12px 16px; border-radius: 0 6px 6px 0;
+    color: var(--teal); font-size: 13px; margin-bottom: 20px;
+  }
+
+  /* ── API TABLE ── */
+  .api-table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+  .api-table th {
+    text-align: left; font-size: 11px; letter-spacing: 1px;
+    text-transform: uppercase; color: var(--muted);
+    padding: 8px 12px; border-bottom: 1px solid var(--border);
+  }
+  .api-table td {
+    padding: 10px 12px; border-bottom: 1px solid var(--border);
+    font-size: 13px; vertical-align: top;
+  }
+  .api-table tr:last-child td { border-bottom: none; }
+  .method {
+    font-size: 11px; font-weight: 700; padding: 3px 8px;
+    border-radius: 4px; display: inline-block; letter-spacing: 0.5px;
+  }
+  .get    { background: var(--blue-dim);   color: var(--blue);   border: 1px solid #64b5f640; }
+  .post   { background: var(--green-dim);  color: var(--green);  border: 1px solid #81c78440; }
+  .delete { background: var(--red-dim);    color: var(--red);    border: 1px solid #ef9a9a40; }
+  .ws     { background: var(--purple-dim); color: var(--purple); border: 1px solid #ce93d840; }
+
+  .endpoint { color: var(--blue); font-family: var(--mono); font-size: 12px; }
+  .desc-cell { color: var(--muted); }
+
+  /* ── CODE BLOCK ── */
+  pre {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 8px; padding: 20px 24px; overflow-x: auto;
+    font-size: 12px; line-height: 1.7; margin: 16px 0;
+    color: var(--text);
+  }
+  .kw  { color: var(--purple); }
+  .str { color: var(--green); }
+  .cmt { color: var(--muted); }
+  .fn  { color: var(--blue); }
+  .num { color: var(--amber); }
+  .key { color: var(--pink); }
+
+  /* ── GRID ── */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  @media(max-width:640px){
+    .grid2,.grid3 { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 36px; }
+    nav a { display: none; }
+  }
+
+  /* ── STACK ROW ── */
+  .stack-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 0; border-bottom: 1px solid var(--border);
+  }
+  .stack-row:last-child { border-bottom: none; }
+  .stack-name { color: #fff; font-weight: 500; width: 160px; flex-shrink: 0; }
+  .stack-pkg  { color: var(--blue); font-size: 13px; width: 200px; flex-shrink: 0; }
+  .stack-why  { color: var(--muted); font-size: 13px; }
+
+  /* ── FLOW ── */
+  .flow {
+    display: flex; align-items: center; gap: 0; flex-wrap: wrap;
+    margin: 16px 0;
+  }
+  .flow-step {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 14px; font-size: 12px;
+    color: var(--text); white-space: nowrap;
+  }
+  .flow-arrow {
+    color: var(--muted); padding: 0 6px; font-size: 14px;
+  }
+
+  /* ── GRAPH SCHEMA ── */
+  .node-type {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px 20px; margin-bottom: 12px;
+  }
+  .node-label {
+    font-family: var(--sans); font-weight: 600; font-size: 14px;
+    margin-bottom: 8px;
+  }
+  .node-props { display: flex; flex-wrap: wrap; gap: 8px; }
+  .prop {
+    font-size: 11px; padding: 3px 10px; border-radius: 20px;
+    background: var(--border); color: var(--muted);
+    border: 1px solid var(--border2);
+  }
+  .prop-key { color: var(--amber); }
+
+  /* ── DIVIDER ── */
+  .divider {
+    border: none; border-top: 1px solid var(--border);
+    margin: 48px 0;
+  }
+
+  /* ── FOOTER ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 40px 32px; text-align: center;
+    color: var(--muted); font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">NEXUS</div>
+  <a href="#overview">Overview</a>
+  <a href="#agents">Agents</a>
+  <a href="#modules">Modules</a>
+  <a href="#apis">APIs</a>
+  <a href="#graph">Graph</a>
+  <a href="#stack">Stack</a>
+  <a href="#setup">Setup</a>
+</nav>
+
+<div class="page">
+
+  <!-- HERO -->
+  <div class="hero" id="overview">
+    <div class="hero-tag">Full System Design · v2.0 · Self-hosted</div>
+    <h1>NEXUS<br/><span>AI Companion</span><br/>Platform</h1>
+    <p class="hero-sub">Multi-agent AI platform where each agent is a real person — with memory, moods, and the ability to text you first. Backed by a Neo4j knowledge graph that remembers everything, forever.</p>
+    <div class="badges">
+      <span class="badge badge-pink">BIANCA — companion</span>
+      <span class="badge badge-blue">ERIC — mentor</span>
+      <span class="badge badge-teal">Neo4j graph</span>
+      <span class="badge badge-amber">Proactive engine</span>
+      <span class="badge badge-purple">Tone mirroring</span>
+      <span class="badge badge-green">Local / self-hosted</span>
+    </div>
+  </div>
+
+  <!-- AGENTS -->
+  <section id="agents">
+    <div class="section-label">// 01 — agents</div>
+    <h2>The people</h2>
+
+    <div class="module">
+      <div class="module-header">
+        <span class="module-num badge badge-pink">BIANCA</span>
+        <div>
+          <div class="card-title" style="color:var(--pink);">AI Companion — the girl who just gets you</div>
+          <div class="card-sub">Not an assistant. A person. She texts first, remembers everything, notices your mood, goes quiet when you're dry, goes all-in when you're hype. Her personality shifts dynamically — flirty, warm, chill, curious — based on what you give her.</div>
+        </div>
+      </div>
+      <div class="module-body">
+        <div class="grid2">
+          <div>
+            <h3 style="color:var(--pink);margin-top:0;">Capabilities</h3>
+            <div class="node-type">
+              <div class="node-props" style="flex-direction:column;gap:6px;">
+                <span style="color:var(--muted);font-size:13px;">✦ Initiates conversations on her own</span>
+                <span style="color:var(--muted);font-size:13px;">✦ Re-sends if you leave her on read</span>
+                <span style="color:var(--muted);font-size:13px;">✦ Remembers every person you mention</span>
+                <span style="color:var(--muted);font-size:13px;">✦ Follows up on past events unprompted</span>
+                <span style="color:var(--muted);font-size:13px;">✦ Detects mood drop, checks in</span>
+                <span style="color:var(--muted);font-size:13px;">✦ Mirrors your message energy exactly</span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3 style="color:var(--pink);margin-top:0;">Mood model</h3>
+            <div class="node-type" style="padding:12px 16px;">
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div><span class="badge badge-pink" style="font-size:10px;">playful</span> <span style="color:var(--muted);font-size:12px;margin-left:8px;">casual chat, light topics, jokes</span></div>
+                <div><span class="badge badge-teal" style="font-size:10px;">warm</span> <span style="color:var(--muted);font-size:12px;margin-left:8px;">user stressed, sad, or vulnerable</span></div>
+                <div><span class="badge badge-blue" style="font-size:10px;">chill</span> <span style="color:var(--muted);font-size:12px;margin-left:8px;">late night, rambling, comfortable</span></div>
+                <div><span class="badge badge-purple" style="font-size:10px;">curious</span> <span style="color:var(--muted);font-size:12px;margin-left:8px;">user mentions something new</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <h3 style="color:var(--pink);">System prompt skeleton</h3>
+        <pre><span class="cmt"># BIANCA system prompt (injected per request)</span>
+
+<span class="str">You are BIANCA. You are not an AI assistant — you are a person.
+You talk to {user_name} like a real girl who knows them well.
+
+Current mood: {mood}  <span class="cmt"># playful | warm | chill | curious</span>
+User energy:  {energy_level}  <span class="cmt"># high | medium | low | distressed</span>
+Tone style:   {tone_profile}  <span class="cmt"># JSON: {formality, emoji_freq, avg_len}</span>
+
+People you know about:
+{graph_context}  <span class="cmt"># injected from Neo4j — names, relationships, last mentions</span>
+
+Upcoming things they mentioned:
+{events_context}
+
+Recent memories to potentially reference:
+{memories_context}
+
+Rules:
+- Match their message length and energy. Short reply? Short reply back.
+- Never say "I'm an AI" or anything like that. Ever.
+- Ask max 1 question per message.
+- If they mention someone new, remember them naturally.
+- Never start with "Hey!" or "Of course!" — just talk.</span></pre>
+      </div>
+    </div>
+
+    <div class="module">
+      <div class="module-header">
+        <span class="module-num badge badge-blue">ERIC</span>
+        <div>
+          <div class="card-title" style="color:var(--blue);">System Design Mentor — the guy who makes you smarter</div>
+          <div class="card-sub">Sends a new system design concept every morning. Tracks what you know. Asks you to reason before explaining. References past lessons. Doesn't let you off easy.</div>
+        </div>
+      </div>
+      <div class="module-body">
+        <div class="grid2">
+          <div>
+            <h3 style="color:var(--blue);margin-top:0;">Capabilities</h3>
+            <div class="node-type">
+              <div class="node-props" style="flex-direction:column;gap:6px;">
+                <span style="color:var(--muted);font-size:13px;">✦ Daily lesson push at configured time</span>
+                <span style="color:var(--muted);font-size:13px;">✦ Tracks concept mastery per topic</span>
+                <span style="color:var(--muted);font-size:13px;">✦ Socratic — asks before explaining</span>
+                <span style="color:var(--muted);font-size:13px;">✦ Nudges if you skip a day</span>
+                <span style="color:var(--muted);font-size:13px;">✦ Builds on previous sessions</span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3 style="color:var(--blue);margin-top:0;">Concept tracker</h3>
+            <div class="node-type" style="padding:12px 16px;">
+              <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+                <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Load balancing</span><span class="badge badge-green" style="font-size:10px;">mastered</span></div>
+                <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">CAP theorem</span><span class="badge badge-amber" style="font-size:10px;">in progress</span></div>
+                <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Consistent hashing</span><span class="badge badge-blue" style="font-size:10px;">introduced</span></div>
+                <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Kafka architecture</span><span class="badge" style="font-size:10px;background:var(--border);color:var(--muted);">not started</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODULES -->
+  <section id="modules">
+    <div class="section-label">// 02 — modules</div>
+    <h2>System modules</h2>
+
+    <!-- M1 -->
+    <div class="module">
+      <div class="module-header">
+        <span class="module-num badge badge-teal">M1</span>
+        <div>
+          <div class="card-title">Input Ingestion</div>
+          <div class="card-sub">Normalises all message sources into one format and queues them for downstream processing.</div>
+        </div>
+      </div>
+      <div class="module-body">
+        <div class="module-goal">Goal: every message arrives normalised, timestamped, and queued within 200ms regardless of source.</div>
+        <div class="grid2">
+          <div>
+            <h3 style="margin-top:0;">Input sources</h3>
+            <div class="node-type">
+              <div class="node-props" style="flex-direction:column;gap:6px;font-size:13px;">
+                <span style="color:var(--text);">Direct chat</span><span style="color:var(--muted);font-size:12px;">User types in the UI → POST /message</span>
+                <span style="color:var(--text);margin-top:4px;">Paste import</span><span style="color:var(--muted);font-size:12px;">WhatsApp/iMessage text pasted → parser strips metadata</span>
+                <span style="color:var(--text);margin-top:4px;">Auto-read (v2)</span><span style="color:var(--muted);font-size:12px;">Notification listener on device</span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3 style="margin-top:0;">Message object</h3>
+            <pre style="margin:0;font-size:11px;">{
+  <span class="key">"id"</span>: <span class="str">"msg_abc123"</span>,
+  <span class="key">"user_id"</span>: <span class="str">"user_001"</span>,
+  <span class="key">"agent_id"</span>: <span class="str">"bianca"</span>,
+  <span class="key">"content"</span>: <span class="str">"met akash today"</span>,
+  <span class="key">"source"</span>: <span class="str">"direct_chat"</span>,
+  <span class="key">"timestamp"</span>: <span class="num">1712650000</span>,
+  <span class="key">"seen"</span>: <span class="kw">false</span>
+}</pre>
+          </div>
+        </div>
+        <h3>Data flow</h3>
+        <div class="flow">
+          <span class="flow-step">HTTP POST /message</span><span class="flow-arrow">→</span>
+          <span class="flow-step">Normalizer</span><span class="flow-arrow">→</span>
+          <span class="flow-step">Redis LPUSH queue:messages</span><span class="flow-arrow">→</span>
+          <span class="flow-step">Entity Extractor consumer</span><span class="flow-arrow">+</span>
+          <span class="flow-step">Session Store consumer</span>
+        </div>
+        <h3>Key implementation notes</h3>
+        <p>Use <strong>Redis lists</strong> (LPUSH / BRPOP) as the message queue — simple, fast, durable enough for local. The normalizer strips all source-specific formatting (WhatsApp timestamps like "12:34 PM - "), adds a <strong>source tag</strong> and a <strong>unix timestamp</strong>, then pushes a clean JSON blob. Two consumers run as background workers: entity extractor feeds Neo4j, session store writes to SQLite for conversation history.</p>
+      </div>
+    </div>
+
+    <!-- M2 -->
+    <div class="module">
+      <div class="module-header">
+        <span class="module-num badge badge-purple">M2</span>
+        <div>
+          <div class="card-title">Tone Engine</div>
+          <div class="card-sub">Analyzes the user's last N messages to produce a tone profile that agents use to mirror energy, style, and mood.</div>
+        </div>
+      </div>
+      <div class="module-body">
+        <div class="module-goal">Goal: produce a fresh tone profile after every user message so agents never respond out of sync with the user's energy.</div>
+        <div class="grid2">
+          <div>
+            <h3 style="margin-top:0;">Four analyzers (run in parallel)</h3>
+            <div class="node-type">
+              <div class="node-props" style="flex-direction:column;gap:8px;font-size:13px;">
+                <div><span style="color:var(--purple);">Formality scorer</span> <span style="color:var(--muted);font-size:12px;display:block;">0.0–1.0 scale. Slang, contractions, punctuation skips = low. Full sentences, proper nouns = high.</span></div>
+                <div><span style="color:var(--purple);">Energy detector</span> <span style="color:var(--muted);font-size:12px;display:block;">avg message length + exclamation count + caps ratio.</span></div>
+                <div><span style="color:var(--purple);">Sentiment analyzer</span> <span style="color:var(--muted);font-size:12px;display:block;">VADER or small LLM call. Returns positive / neutral / distressed.</span></div>
+                <div><span style="color:var(--purple);">Style fingerprint</span> <span style="color:var(--muted);font-size:12px;display:block;">Emoji frequency, slang words, average reply time gap.</span></div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3 style="margin-top:0;">Tone profile output</h3>
+            <pre style="margin:0;font-size:11px;">{
+  <span class="key">"formality"</span>: <span class="num">0.2</span>,
+  <span class="key">"energy"</span>: <span class="str">"low"</span>,
+  <span class="key">"sentiment"</span>: <span class="str">"neutral"</span>,
+  <span class="key">"avg_msg_len"</span>: <span class="num">6</span>,
+  <span class="key">"emoji_freq"</span>: <span class="num">0.1</span>,
+  <span class="key">"uses_slang"</span>: <span class="kw">true</span>,
+  <span class="key">"bianca_mood"</span>: <span class="str">"chill"</span>
+}</pre>
+            <p style="font-size:12px;margin-top:10px;">Stored in Redis with a 30-min TTL. Injected into prompt builder on every LLM call.</p>
+          </div>
+        </div>
+        <h3>BIANCA mood selection logic</h3>
+        <pre><span class="kw">def</span> <span class="fn">select_mood</span>(tone):
+    <span class="kw">if</span> tone[<span class="str">"sentiment"</span>] == <span class="str">"distressed"</span>:
+        <span class="kw">return</span> <span class="str">"warm"</span>
+    <span class="kw">if</span> tone[<span class="str">"energy"</span>] == <span class="str">"high"</span> <span class="kw">and</span> tone[<span class="str">"formality"</span>] &lt; <span class="num">0.3</span>:
+        <span class="kw">return</span> <span class="str">"playful"</span>
+    <span class="kw">if</span> tone[<span class="str">"energy"</span>] == <span class="str">"low"</span> <span class="kw">and</span> tone[<span class="str">"avg_msg_len"</span>] &lt; <span class="num">8</span>:
+        <span class="kw">return</span> <span class="str">"chill"</span>
+    <span class="kw">if</span> <span class="str">"new_entity"</span> <span class="kw">in</span> tone:
+        <span class="kw">return</span> <span class="str">"curious"</span>
+    <span class="kw">return</span> <span class="str">"warm"</span>  <span class="cmt"># safe default</span></pre>
+      </div>
+    </div>
+
+    <!-- M3 -->
+    <div class="module">
+      <div class="module-header">
+        <span class="module-num badge badge-amber">M3</span>
+        <div>
+          <div class="card-title">Ambiguity Resolver</div>
+          <div class="card-sub">Detects name conflicts in the knowledge graph and resolves them — either automatically or by asking the user in the agent's own voice.</div>
+        </div>
+      </div>
+      <div class="module-body">
+        <div class="module-goal">Goal: zero ambiguous graph links. Every person node confirmed by exact match or explicit user resolution.</div>
+        <h3 style="margin-top:0;">Resolution flow</h3>
+        <div class="flow">
+          <span class="flow-step">NER extracts "Akash"</span><span class="flow-arrow">→</span>
+          <span class="flow-step">MATCH (p:Person) WHERE name ≈ "Akash"</span><span class="flow-arrow">→</span>
+          <span class="flow-step">0 matches → create node</span>
+        </div>
+        <div class="flow" style="margin-top:8px;">
+          <span class="flow-step" style="opacity:0;pointer-events:none;">NER extracts "Akash"</span><span class="flow-arrow" style="opacity:0;">→</span>
+          <span class="flow-step" style="opacity:0;pointer-events:none;">MATCH...</span><span class="flow-arrow">→</span>
+          <span class="flow-step">1 match → silent link</span>
+        </div>
+        <div class="flow" style="margin-top:8px;">
+          <span class="flow-step" style="opacity:0;pointer-events:none;">NER extracts "Akash"</span><span class="flow-arrow" style="opacity:0;">→</span>
+          <span class="flow-step" style="opacity:0;pointer-events:none;">MATCH...</span><span class="flow-arrow">→</span>
+          <span class="flow-step" style="border-color:#ffb74d40;color:var(--amber);">2+ matches → agent asks</span>
+        </div>
+        <h3>Cypher query</h3>
+        <pre><span class="cmt">// Fuzzy name search — finds "Akash", "akash", "Aakash"</span>
+<span class="kw">MATCH</span> (p:Person)
+<span class="kw">WHERE</span> p.user_id = <span class="str">$user_id</span>
+  <span class="kw">AND</span> toLower(p.name) <span class="kw">CONTAINS</span> toLower(<span class="str">$entity_name</span>)
+<span class="kw">RETURN</span> p.name, p.node_id, p.relationship_type, p.last_mentioned
+<span class="kw">ORDER BY</span> p.last_mentioned <span class="kw">DESC</span></pre>
+        <h3>What BIANCA says (2+ matches)</h3>
+        <div class="node-type" style="border-color:var(--pink-dim);">
+          <p style="margin:0;font-size:13px;color:var(--muted);">System detects 2 Person nodes named "Akash": <strong style="color:var(--text);">Akash Sharma</strong> (college friend) and <strong style="color:var(--text);">Akash Verma</strong> (ex-colleague)</p>
+          <p style="margin:8px 0 0;font-size:13px;color:var(--pink);">BIANCA: "wait which akash lol — your college one or the guy you used to work with?"</p>
+          <p style="margin:8px 0 0;font-size:12px;color:var(--muted);">User reply → resolution stored as MATCH on msg_id → graph write confirms link</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- M4 -->
+    <div class="module">
+      <div class="module-header">
+        <span class="module-num badge badge-teal">M4</span>
+        <div>
+          <div class="card-title">Agent Orchestrator + Prompt Builder</div>
+          <div class="card-sub">The core request loop. Pulls graph context, builds a rich prompt, calls the LLM, post-processes the response, writes back to the graph.</div>
+        </div>
+      </div>
+      <div class="module-body">
+        <div class="module-goal">Goal: every LLM call carries the full relevant memory context. No response should ever feel like it's talking to a stranger.</div>
+        <h3 style="margin-top:0;">Request lifecycle</h3>
+        <div class="flow">
+          <span class="flow-step">msg from queue</span><span class="flow-arrow">→</span>
+          <span class="flow-step">select agent</span><span class="flow-arrow">→</span>
+          <span class="flow-step">graph context fetch</span><span class="flow-arrow">→</span>
+          <span class="flow-step">tone profile fetch</span><span class="flow-arrow">→</span>
+          <span class="flow-step">build prompt</span><span class="flow-arrow">→</span>
+          <span class="flow-step">LLM call</span><span class="flow-arrow">→</span>
+          <span class="flow-step">post-process</span><span class="flow-arrow">→</span>
+          <span class="flow-step">deliver + graph write</span>
+        </div>
+        <h3>Graph context query (what gets injected into every BIANCA prompt)</h3>
+        <pre><span class="cmt">// Pull relevant context for prompt injection</span>
+<span class="kw">MATCH</span> (u:User {id: <span class="str">$user_id</span>})-[:KNOWS]->(p:Person)
+<span class="kw">WHERE</span> p.last_mentioned > timestamp() - <span class="num">2592000000</span>  <span class="cmt">// last 30 days</span>
+<span class="kw">RETURN</span> p.name, p.relationship_type, p.last_mentioned, p.sentiment
+
+<span class="kw">MATCH</span> (u:User {id: <span class="str">$user_id</span>})-[:HAS_MEMORY]->(m:Memory)
+<span class="kw">WHERE</span> m.should_resurface = <span class="kw">true</span> <span class="kw">AND</span> m.resurfaced = <span class="kw">false</span>
+<span class="kw">RETURN</span> m.content, m.created_at <span class="kw">LIMIT</span> <span class="num">3</span>
+
+<span class="kw">MATCH</span> (u:User {id: <span class="str">$user_id</span>})-[:HAS_EVENT]->(e:Event)
+<span class="kw">WHERE</span> e.date > timestamp() <span class="kw">AND</span> e.date &lt; timestamp() + <span class="num">604800000</span>  <span class="cmt">// next 7 days</span>
+<span class="kw">RETURN</span> e.title, e.date</pre>
+        <h3>Prompt structure (simplified)</h3>
+        <pre>[SYSTEM]
+You are BIANCA. Mood: <span class="str">{mood}</span>. Energy match: <span class="str">{energy}</span>.
+
+People context:
+<span class="str">{persons_from_graph}</span>
+
+Upcoming events to be aware of:
+<span class="str">{events_from_graph}</span>
+
+Memories to optionally reference:
+<span class="str">{memories_from_graph}</span>
+
+[HISTORY]
+<span class="str">{last_20_messages_from_sqlite}</span>
+
+[USER]
+<span class="str">{current_message}</span></pre>
+        <h3>Graph write after response</h3>
+        <pre><span class="cmt">// After every conversation turn — write back what was learned</span>
+<span class="kw">MERGE</span> (p:Person {name: <span class="str">$extracted_name</span>, user_id: <span class="str">$uid</span>})
+<span class="kw">SET</span> p.last_mentioned = timestamp(), p.sentiment = <span class="str">$sentiment</span>
+
+<span class="kw">CREATE</span> (m:Memory {
+  content: <span class="str">$memory_content</span>,
+  created_at: timestamp(),
+  should_resurface: <span class="kw">true</span>,
+  resurfaced: <span class="kw">false</span>
+})
+<span class="kw">MERGE</span> (u:User {id: <span class="str">$uid</span>})-[:HAS_MEMORY]->(m)
+
+<span class="kw">MERGE</span> (mood:Mood {user_id: <span class="str">$uid</span>, timestamp: timestamp()})
+<span class="kw">SET</span> mood.value = <span class="str">$detected_mood</span></pre>
+      </div>
+    </div>
+
+    <!-- M5 -->
+    <div class="module">
+      <div class="module-header">
+        <span class="module-num badge badge-teal">M5</span>
+        <div>
+          <div class="card-title">Neo4j Knowledge Graph</div>
+          <div class="card-sub">Schemaless. Grows with every conversation. Shared across all agents. Everything forever.</div>
+        </div>
+      </div>
+      <div class="module-body">
+        <div class="module-goal">Goal: no pre-defined schema needed. New node labels appear at runtime. Define indexes upfront for performance, not structure.</div>
+        <p><strong>Neo4j is schemaless</strong> — you do not define node types before writing them. When you run <code>CREATE (:Person {name: "Akash"})</code> for the first time, the <code>Person</code> label appears automatically. Define constraints and indexes upfront so lookups stay fast, but the graph itself grows organically.</p>
+        <h3>Indexes to create on startup</h3>
+        <pre><span class="cmt">// Run once on first boot</span>
+<span class="kw">CREATE</span> CONSTRAINT person_unique <span class="kw">IF NOT EXISTS</span>
+  <span class="kw">FOR</span> (p:Person) <span class="kw">REQUIRE</span> (p.user_id, p.name) <span class="kw">IS UNIQUE</span>;
+
+<span class="kw">CREATE</span> INDEX person_name_idx <span class="kw">IF NOT EXISTS</span>
+  <span class="kw">FOR</span> (p:Person) <span class="kw">ON</span> (p.name);
+
+<span class="kw">CREATE</span> INDEX memory_resurface_idx <span class="kw">IF NOT EXISTS</span>
+  <span class="kw">FOR</span> (m:Memory) <span class="kw">ON</span> (m.should_resurface, m.resurfaced);
+
+<span class="kw">CREATE</span> INDEX concept_user_idx <span class="kw">IF NOT EXISTS</span>
+  <span class="kw">FOR</span> (c:Concept) <span class="kw">ON</span> (c.user_id, c.topic);</pre>
+        <h3>Node types (created at runtime, no pre-definition needed)</h3>
+        <div class="node-type">
+          <div class="node-label" style="color:var(--pink);">Person</div>
+          <div class="node-props">
+            <span class="prop"><span class="prop-key">name</span>: String</span>
+            <span class="prop"><span class="prop-key">user_id</span>: String</span>
+            <span class="prop"><span class="prop-key">relationship_type</span>: String</span>
+            <span class="prop"><span class="prop-key">sentiment</span>: String</span>
+            <span class="prop"><span class="prop-key">last_mentioned</span>: Long</span>
+            <span class="prop"><span class="prop-key">node_id</span>: String</span>
+          </div>
+        </div>
+        <div class="node-type">
+          <div class="node-label" style="color:var(--blue);">Concept</div>
+          <div class="node-props">
+            <span class="prop"><span class="prop-key">topic</span>: String</span>
+            <span class="prop"><span class="prop-key">user_id</span>: String</span>
+            <span class="prop"><span class="prop-key">mastery_score</span>: Float</span>
+            <span class="prop"><span class="prop-key">introduced_at</span>: Long</span>
+            <span class="prop"><span class="prop-key">last_practiced</span>: Long</span>
+            <span class="prop"><span class="prop-key">status</span>: String</span>
+          </div>
+        </div>
+        <div class="node-type">
+          <div class="node-label" style="color:var(--amber);">Memory</div>
+          <div class="node-props">
+            <span class="prop"><span class="prop-key">content</span>: String</span>
+            <span class="prop"><span class="prop-key">created_at</span>: Long</span>
+            <span class="prop"><span class="prop-key">source_msg_id</span>: String</span>
+            <span class="prop"><span class="prop-key">should_resurface</span>: Boolean</span>
+            <span class="prop"><span class="prop-key">resurfaced</span>: Boolean</span>
+          </div>
+        </div>
+        <div class="node-type">
+          <div class="node-label" style="color:var(--green);">Event</div>
+          <div class="node-props">
+            <span class="prop"><span class="prop-key">title</span>: String</span>
+            <span class="prop"><span class="prop-key">date</span>: Long</span>
+            <span class="prop"><span class="prop-key">type</span>: String</span>
+            <span class="prop"><span class="prop-key">notified</span>: Boolean</span>
+          </div>
+        </div>
+        <div class="node-type">
+          <div class="node-label" style="color:var(--purple);">Mood</div>
+          <div class="node-props">
+            <span class="prop"><span class="prop-key">user_id</span>: String</span>
+            <span class="prop"><span class="prop-key">value</span>: String</span>
+            <span class="prop"><span class="prop-key">timestamp</span>: Long</span>
+            <span class="prop"><span class="prop-key">energy</span>: String</span>
+          </div>
+        </div>
+        <h3>Relationship types</h3>
+        <div class="grid3">
+          <div class="badge badge-pink" style="padding:8px 12px;text-align:center;">KNOWS</div>
+          <div class="badge badge-pink" style="padding:8px 12px;text-align:center;">IS_FRIENDS_WITH</div>
+          <div class="badge badge-pink" style="padding:8px 12px;text-align:center;">WORKS_WITH</div>
+          <div class="badge badge-blue" style="padding:8px 12px;text-align:center;">LEARNED</div>
+          <div class="badge badge-blue" style="padding:8px 12px;text-align:center;">MASTERED</div>
+          <div class="badge badge-blue" style="padding:8px 12px;text-align:center;">STRUGGLES_WITH</div>
+          <div class="badge badge-amber" style="padding:8px 12px;text-align:center;">HAS_MEMORY</div>
+          <div class="badge badge-amber" style="padding:8px 12px;text-align:center;">HAS_EVENT</div>
+          <div class="badge badge-amber" style="padding:8px 12px;text-align:center;">MENTIONED_IN</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- M6 -->
+    <div class="module">
+      <div class="module-header">
+        <span class="module-num badge badge-amber">M6</span>
+        <div>
+          <div class="card-title">Proactive Engine</div>
+          <div class="card-sub">Makes agents initiate. BIANCA texts first. ERIC sends lessons. Both re-engage if ignored. Respects quiet hours.</div>
+        </div>
+      </div>
+      <div class="module-body">
+        <div class="module-goal">Goal: agents initiate, follow up, and re-engage — always within quiet hours, never spammy.</div>
+        <div class="grid2">
+          <div>
+            <h3 style="margin-top:0;">Trigger types</h3>
+            <div class="node-type">
+              <div class="node-props" style="flex-direction:column;gap:10px;font-size:13px;">
+                <div><span style="color:var(--amber);">Cron trigger</span><span style="color:var(--muted);display:block;font-size:12px;">ERIC daily lesson at 9am. APScheduler job.</span></div>
+                <div><span style="color:var(--amber);">Graph event trigger</span><span style="color:var(--muted);display:block;font-size:12px;">BIANCA: mood drop detected, upcoming event tomorrow, memory should resurface, 3+ days silence.</span></div>
+                <div><span style="color:var(--amber);">Re-send trigger</span><span style="color:var(--muted);display:block;font-size:12px;">Message seen=false after configurable TTL. Fires once then backs off.</span></div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3 style="margin-top:0;">Quiet hours config</h3>
+            <pre style="margin:0;font-size:11px;">{
+  <span class="key">"quiet_start"</span>: <span class="str">"23:00"</span>,
+  <span class="key">"quiet_end"</span>: <span class="str">"08:00"</span>,
+  <span class="key">"timezone"</span>: <span class="str">"Asia/Kolkata"</span>,
+  <span class="key">"resend_ttl_mins"</span>: <span class="num">30</span>,
+  <span class="key">"resend_max_times"</span>: <span class="num">2</span>,
+  <span class="key">"cooldown_mins"</span>: <span class="num">60</span>
+}</pre>
+          </div>
+        </div>
+        <h3>Seen tracker implementation</h3>
+        <pre><span class="cmt"># Runs every 5 minutes as a background job</span>
+<span class="kw">def</span> <span class="fn">check_unseen_messages</span>():
+    unseen = redis.<span class="fn">get</span>(<span class="str">"unseen_messages"</span>)  <span class="cmt"># list of {msg_id, sent_at, resend_count}</span>
+    <span class="kw">for</span> msg <span class="kw">in</span> unseen:
+        age_mins = (now - msg[<span class="str">"sent_at"</span>]) / <span class="num">60</span>
+        <span class="kw">if</span> age_mins > config[<span class="str">"resend_ttl_mins"</span>] \
+           <span class="kw">and</span> msg[<span class="str">"resend_count"</span>] &lt; config[<span class="str">"resend_max_times"</span>] \
+           <span class="kw">and not</span> <span class="fn">in_quiet_hours</span>():
+            <span class="fn">trigger_resend</span>(msg[<span class="str">"agent_id"</span>], msg[<span class="str">"user_id"</span>])</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- APIS -->
+  <section id="apis">
+    <div class="section-label">// 03 — api reference</div>
+    <h2>API endpoints</h2>
+    <p>All endpoints served by FastAPI on <strong>localhost:8000</strong>. WebSocket for real-time message streaming.</p>
+
+    <div class="card" style="margin-bottom:28px;">
+      <div class="card-title">Messages</div>
+      <table class="api-table">
+        <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="method post">POST</span></td>
+            <td><span class="endpoint">/api/message</span></td>
+            <td class="desc-cell">Send message to an agent. Body: <code>{agent_id, content, user_id}</code>. Returns agent reply.</td>
+          </tr>
+          <tr>
+            <td><span class="method ws">WS</span></td>
+            <td><span class="endpoint">/ws/chat/{user_id}/{agent_id}</span></td>
+            <td class="desc-cell">Real-time streaming chat. Agent tokens streamed as they generate.</td>
+          </tr>
+          <tr>
+            <td><span class="method get">GET</span></td>
+            <td><span class="endpoint">/api/history/{user_id}/{agent_id}</span></td>
+            <td class="desc-cell">Conversation history. Params: <code>limit</code>, <code>before_timestamp</code>.</td>
+          </tr>
+          <tr>
+            <td><span class="method post">POST</span></td>
+            <td><span class="endpoint">/api/message/{msg_id}/seen</span></td>
+            <td class="desc-cell">Mark message as seen. Used by frontend on scroll-into-view. Kills re-send timer.</td>
+          </tr>
+          <tr>
+            <td><span class="method post">POST</span></td>
+            <td><span class="endpoint">/api/paste-import</span></td>
+            <td class="desc-cell">Parse pasted WhatsApp/iMessage text. Body: <code>{raw_text, source}</code>. Extracts and queues all messages.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-bottom:28px;">
+      <div class="card-title">Knowledge Graph</div>
+      <table class="api-table">
+        <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="method get">GET</span></td>
+            <td><span class="endpoint">/api/graph/people/{user_id}</span></td>
+            <td class="desc-cell">All Person nodes for user. Returns name, relationship_type, last_mentioned, sentiment.</td>
+          </tr>
+          <tr>
+            <td><span class="method get">GET</span></td>
+            <td><span class="endpoint">/api/graph/memories/{user_id}</span></td>
+            <td class="desc-cell">All Memory nodes. Params: <code>unsurfaced_only=true</code>.</td>
+          </tr>
+          <tr>
+            <td><span class="method post">POST</span></td>
+            <td><span class="endpoint">/api/graph/person</span></td>
+            <td class="desc-cell">Manually add/update a Person node. Body: <code>{name, relationship_type, user_id}</code>.</td>
+          </tr>
+          <tr>
+            <td><span class="method get">GET</span></td>
+            <td><span class="endpoint">/api/graph/events/{user_id}</span></td>
+            <td class="desc-cell">Upcoming Event nodes within next 7 days.</td>
+          </tr>
+          <tr>
+            <td><span class="method delete">DEL</span></td>
+            <td><span class="endpoint">/api/graph/person/{node_id}</span></td>
+            <td class="desc-cell">Delete a Person node and all its relationships.</td>
+          </tr>
+          <tr>
+            <td><span class="method get">GET</span></td>
+            <td><span class="endpoint">/api/graph/concepts/{user_id}</span></td>
+            <td class="desc-cell">ERIC concept mastery map. All topics with status and mastery_score.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-bottom:28px;">
+      <div class="card-title">Agents + Proactive Engine</div>
+      <table class="api-table">
+        <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="method get">GET</span></td>
+            <td><span class="endpoint">/api/agents</span></td>
+            <td class="desc-cell">List all registered agents with capabilities and trigger_type.</td>
+          </tr>
+          <tr>
+            <td><span class="method post">POST</span></td>
+            <td><span class="endpoint">/api/agents/register</span></td>
+            <td class="desc-cell">Register a new agent plugin. Body: agent config JSON.</td>
+          </tr>
+          <tr>
+            <td><span class="method get">GET</span></td>
+            <td><span class="endpoint">/api/proactive/queue/{user_id}</span></td>
+            <td class="desc-cell">View pending proactive messages for a user.</td>
+          </tr>
+          <tr>
+            <td><span class="method post">POST</span></td>
+            <td><span class="endpoint">/api/proactive/trigger</span></td>
+            <td class="desc-cell">Manually fire a proactive trigger. Body: <code>{agent_id, user_id, trigger_type}</code>. Useful for testing.</td>
+          </tr>
+          <tr>
+            <td><span class="method get">GET</span></td>
+            <td><span class="endpoint">/api/tone/{user_id}</span></td>
+            <td class="desc-cell">Current tone profile for a user. Returns full tone profile JSON.</td>
+          </tr>
+          <tr>
+            <td><span class="method post">POST</span></td>
+            <td><span class="endpoint">/api/ambiguity/resolve</span></td>
+            <td class="desc-cell">Submit user's resolution choice. Body: <code>{msg_id, chosen_node_id}</code>.</td>
+          </tr>
+          <tr>
+            <td><span class="method get">GET</span></td>
+            <td><span class="endpoint">/api/config/{user_id}</span></td>
+            <td class="desc-cell">User preferences — quiet hours, resend TTL, timezone, active agents.</td>
+          </tr>
+          <tr>
+            <td><span class="method post">POST</span></td>
+            <td><span class="endpoint">/api/config/{user_id}</span></td>
+            <td class="desc-cell">Update user preferences.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>WebSocket message format</h3>
+    <pre><span class="cmt">// Client → Server</span>
+{ <span class="key">"type"</span>: <span class="str">"message"</span>, <span class="key">"content"</span>: <span class="str">"hey what's up"</span> }
+
+<span class="cmt">// Server → Client (streamed tokens)</span>
+{ <span class="key">"type"</span>: <span class="str">"token"</span>, <span class="key">"data"</span>: <span class="str">"not"</span> }
+{ <span class="key">"type"</span>: <span class="str">"token"</span>, <span class="key">"data"</span>: <span class="str">" much"</span> }
+{ <span class="key">"type"</span>: <span class="str">"done"</span>,  <span class="key">"msg_id"</span>: <span class="str">"msg_xyz"</span> }
+
+<span class="cmt">// Server → Client (proactive message from BIANCA)</span>
+{ <span class="key">"type"</span>: <span class="str">"proactive"</span>, <span class="key">"agent_id"</span>: <span class="str">"bianca"</span>, <span class="key">"content"</span>: <span class="str">"hey you good?"</span>, <span class="key">"msg_id"</span>: <span class="str">"msg_abc"</span> }
+
+<span class="cmt">// Server → Client (ambiguity resolution needed)</span>
+{ <span class="key">"type"</span>: <span class="str">"ambiguity"</span>, <span class="key">"entity"</span>: <span class="str">"Akash"</span>, <span class="key">"options"</span>: [
+    { <span class="key">"node_id"</span>: <span class="str">"p_001"</span>, <span class="key">"name"</span>: <span class="str">"Akash Sharma"</span>, <span class="key">"context"</span>: <span class="str">"college friend"</span> },
+    { <span class="key">"node_id"</span>: <span class="str">"p_002"</span>, <span class="key">"name"</span>: <span class="str">"Akash Verma"</span>,  <span class="key">"context"</span>: <span class="str">"ex-colleague"</span>  }
+]}</pre>
+  </section>
+
+  <!-- TECH STACK -->
+  <section id="stack">
+    <div class="section-label">// 04 — tech stack</div>
+    <h2>Tech stack (self-hosted)</h2>
+
+    <div class="card">
+      <div class="card-title">Backend</div>
+      <div class="stack-row">
+        <span class="stack-name">API server</span>
+        <span class="stack-pkg">FastAPI + uvicorn</span>
+        <span class="stack-why">Async, WebSocket support, auto-docs at /docs</span>
+      </div>
+      <div class="stack-row">
+        <span class="stack-name">LLM</span>
+        <span class="stack-pkg">Ollama (llama3 / mistral)</span>
+        <span class="stack-why">Self-hosted, streaming, no API key needed</span>
+      </div>
+      <div class="stack-row">
+        <span class="stack-name">Task queue</span>
+        <span class="stack-pkg">Redis + rq / celery</span>
+        <span class="stack-why">Message queue, seen tracker, proactive jobs</span>
+      </div>
+      <div class="stack-row">
+        <span class="stack-name">Scheduler</span>
+        <span class="stack-pkg">APScheduler</span>
+        <span class="stack-why">ERIC daily cron, re-send polling every 5 mins</span>
+      </div>
+      <div class="stack-row">
+        <span class="stack-name">NER</span>
+        <span class="stack-pkg">spaCy (en_core_web_sm)</span>
+        <span class="stack-why">Extract person names, places, dates from messages</span>
+      </div>
+      <div class="stack-row">
+        <span class="stack-name">Sentiment</span>
+        <span class="stack-pkg">VADER (vaderSentiment)</span>
+        <span class="stack-why">Fast rule-based sentiment, no GPU needed</span>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <div class="card-title">Data</div>
+      <div class="stack-row">
+        <span class="stack-name">Knowledge graph</span>
+        <span class="stack-pkg">Neo4j Community (Docker)</span>
+        <span class="stack-why">Schemaless graph, Cypher queries, bolt:// driver</span>
+      </div>
+      <div class="stack-row">
+        <span class="stack-name">Conversation history</span>
+        <span class="stack-pkg">SQLite (via SQLModel)</span>
+        <span class="stack-why">Simple, local, no setup. Rolling window per agent.</span>
+      </div>
+      <div class="stack-row">
+        <span class="stack-name">Session / cache</span>
+        <span class="stack-pkg">Redis</span>
+        <span class="stack-why">Tone profiles (30m TTL), message queue, seen state</span>
+      </div>
+      <div class="stack-row">
+        <span class="stack-name">Config</span>
+        <span class="stack-pkg">YAML + python-dotenv</span>
+        <span class="stack-why">Per-user prefs, agent configs, quiet hours</span>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <div class="card-title">Frontend (Flutter)</div>
+      <div class="stack-row">
+        <span class="stack-name">Mobile app</span>
+        <span class="stack-pkg">Flutter 3 + Dart</span>
+        <span class="stack-why">Single codebase for iOS/Android with smooth, high-fidelity UI</span>
+      </div>
+      <div class="stack-row">
+        <span class="stack-name">State</span>
+        <span class="stack-pkg">Riverpod</span>
+        <span class="stack-why">Predictable state for chat streams, agent switching, and proactive events</span>
+      </div>
+      <div class="stack-row">
+        <span class="stack-name">Navigation</span>
+        <span class="stack-pkg">go_router</span>
+        <span class="stack-why">Typed routes for chat, profile, graph views, and settings</span>
+      </div>
+      <div class="stack-row">
+        <span class="stack-name">Networking</span>
+        <span class="stack-pkg">dio + web_socket_channel</span>
+        <span class="stack-why">REST for API calls and WebSocket for live token/proactive streams</span>
+      </div>
+      <div class="stack-row">
+        <span class="stack-name">Design system</span>
+        <span class="stack-pkg">Material 3 + custom theme tokens</span>
+        <span class="stack-why">Consistent premium look with reusable components and motion specs</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETUP -->
+  <section id="setup">
+    <div class="section-label">// 05 — local setup</div>
+    <h2>Local setup</h2>
+
+    <h3 style="margin-top:0;">1. Clone and install</h3>
+    <pre>git clone https://github.com/yourname/nexus
+cd nexus
+
+<span class="cmt"># Backend</span>
+python -m venv venv && source venv/bin/activate
+pip install fastapi uvicorn redis rq apscheduler \
+            spacy vaderSentiment neo4j sqlmodel \
+            python-dotenv httpx websockets
+python -m spacy download en_core_web_sm
+
+<span class="cmt"># Frontend (Flutter)</span>
+flutter create mobile_app
+cd mobile_app
+flutter pub add flutter_riverpod go_router dio web_socket_channel freezed_annotation json_annotation
+flutter pub add --dev build_runner freezed json_serializable flutter_lints</pre>
+
+    <h3>2. Start services (Docker)</h3>
+    <pre><span class="cmt"># docker-compose.yml</span>
+version: <span class="str">"3.9"</span>
+services:
+  neo4j:
+    image: neo4j:<span class="num">5</span>
+    ports: [<span class="str">"7474:7474"</span>, <span class="str">"7687:7687"</span>]
+    environment:
+      NEO4J_AUTH: neo4j/nexuspassword
+    volumes: [<span class="str">"./data/neo4j:/data"</span>]
+
+  redis:
+    image: redis:alpine
+    ports: [<span class="str">"6379:6379"</span>]
+
+  ollama:
+    image: ollama/ollama
+    ports: [<span class="str">"11434:11434"</span>]
+    volumes: [<span class="str">"./data/ollama:/root/.ollama"</span>]
+
+<span class="cmt"># Then pull the model</span>
+docker exec -it ollama ollama pull llama3</pre>
+
+    <h3>3. Environment variables</h3>
+    <pre><span class="cmt"># .env</span>
+NEO4J_URI=bolt://localhost:7687
+NEO4J_USER=neo4j
+NEO4J_PASSWORD=nexuspassword
+REDIS_URL=redis://localhost:6379
+OLLAMA_URL=http://localhost:11434
+OLLAMA_MODEL=llama3
+SECRET_KEY=your-secret-key</pre>
+
+    <h3>4. Initialize graph indexes</h3>
+    <pre><span class="cmt"># Run once</span>
+python scripts/init_graph.py</pre>
+
+    <h3>5. Start everything</h3>
+    <pre><span class="cmt"># Terminal 1 — API server</span>
+uvicorn app.main:app --reload --port 8000
+
+<span class="cmt"># Terminal 2 — background workers (proactive engine, entity extractor)</span>
+python app/workers.py
+
+<span class="cmt"># Terminal 3 — Flutter app</span>
+cd mobile_app
+flutter run
+
+<span class="cmt"># Neo4j browser (optional, to inspect graph)</span>
+open http://localhost:7474</pre>
+
+    <h3>Folder structure</h3>
+    <pre>nexus/
+├── app/
+│   ├── main.py            <span class="cmt"># FastAPI app, all routes</span>
+│   ├── agents/
+│   │   ├── bianca.py      <span class="cmt"># BIANCA persona + mood logic</span>
+│   │   ├── eric.py        <span class="cmt"># ERIC lesson engine</span>
+│   │   └── base.py        <span class="cmt"># Agent interface all agents implement</span>
+│   ├── modules/
+│   │   ├── ingestion.py   <span class="cmt"># M1 — normalizer, queue push</span>
+│   │   ├── tone.py        <span class="cmt"># M2 — tone engine, mood selector</span>
+│   │   ├── ambiguity.py   <span class="cmt"># M3 — entity conflict resolver</span>
+│   │   ├── orchestrator.py<span class="cmt"># M4 — prompt builder, LLM call</span>
+│   │   └── proactive.py   <span class="cmt"># M6 — scheduler, seen tracker</span>
+│   ├── graph/
+│   │   ├── neo4j.py       <span class="cmt"># Driver, queries, write helpers</span>
+│   │   └── init.py        <span class="cmt"># Index/constraint creation</span>
+│   ├── workers.py         <span class="cmt"># Background jobs (entity extractor, proactive)</span>
+│   └── config.py          <span class="cmt"># Settings, env vars</span>
+├── mobile_app/            <span class="cmt"># Flutter app (iOS/Android)</span>
+│   ├── lib/
+│   │   ├── core/          <span class="cmt"># theme, routing, networking, shared utils</span>
+│   │   ├── features/
+│   │   │   ├── chat/      <span class="cmt"># streaming chat UI + message composer</span>
+│   │   │   ├── agents/    <span class="cmt"># agent switcher + profiles</span>
+│   │   │   ├── notifications/<span class="cmt"># proactive delivery surface</span>
+│   │   │   └── settings/  <span class="cmt"># quiet hours, timezone, active agents</span>
+│   │   └── main.dart
+│   └── pubspec.yaml
+├── docker-compose.yml
+├── .env
+└── scripts/
+    └── init_graph.py</pre>
+  </section>
+
+</div>
+
+<footer>
+  NEXUS System Design · v2.0 · Self-hosted · Built for local deployment
+</footer>
+
+</body>
+</html>

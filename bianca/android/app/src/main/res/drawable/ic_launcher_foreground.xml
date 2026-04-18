@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hand-tuned heart in Bianca rose; safe zone for adaptive icon ~66dp center -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#E11D48"
+        android:pathData="M54,78 L33,58 C18,43 20,26 38,26 C46,26 51,30 54,35 C57,30 62,26 70,26 C88,26 90,43 75,58 L54,78 z" />
+</vector>
