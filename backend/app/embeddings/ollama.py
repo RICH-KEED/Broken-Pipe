@@ -9,7 +9,8 @@ class OllamaEmbedder:
     def __init__(self, *, base_url: str, model: str, timeout_s: float = 20.0):
         self._base_url = base_url.rstrip("/")
         self._model = model
-        self._timeout = httpx.Timeout(timeout_s, connect=min(10.0, timeout_s))
+        # Keep connect timeout short so a missing Ollama doesn't stall chat.
+        self._timeout = httpx.Timeout(timeout_s, connect=2.0)
 
     async def embed(self, text: str) -> list[float]:
         vectors = await self.embed_batch([text])

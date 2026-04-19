@@ -33,7 +33,7 @@ async def save_proactive_message(msg: ProactiveMessage) -> None:
         created_at: datetime($created_at)
     })
     """
-    async with driver.session(database="neo4j") as session:
+    async with driver.session() as session:
         await session.run(
             q,
             id=msg.id,
@@ -54,7 +54,7 @@ async def get_pending_messages(user_id: str) -> list[ProactiveMessage]:
            p.content AS content, p.seen AS seen, toString(p.created_at) AS created_at
     ORDER BY p.created_at DESC
     """
-    async with driver.session(database="neo4j") as session:
+    async with driver.session() as session:
         res = await session.run(q, user_id=user_id)
         rows = await res.data()
 
@@ -84,5 +84,5 @@ async def mark_seen(msg_id: str) -> None:
     MATCH (p:ProactiveMessage {id: $id})
     SET p.seen = true
     """
-    async with driver.session(database="neo4j") as session:
+    async with driver.session() as session:
         await session.run(q, id=msg_id)

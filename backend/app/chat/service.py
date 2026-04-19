@@ -95,16 +95,25 @@ class ChatService:
                     conversation_id=conversation_id,
                     limit=self.settings.chat_history_max_messages,
                 )
-            except ServiceUnavailable:
+            except (ServiceUnavailable, asyncio.TimeoutError, OSError):
                 return []
 
+        async def _safe_memory_context() -> str:
+            try:
+                return await asyncio.wait_for(
+                    self.memory_context_for_chat(
+                        conversation_id=conversation_id,
+                        user_id=user_id,
+                        agent_id=agent_id,
+                        query_text=user_message,
+                    ),
+                    timeout=4.0,  # Never stall chat for more than 4 s waiting for Ollama/Neo4j
+                )
+            except (asyncio.TimeoutError, Exception):
+                return ""
+
         memory_context, hist = await asyncio.gather(
-            self.memory_context_for_chat(
-                conversation_id=conversation_id,
-                user_id=user_id,
-                agent_id=agent_id,
-                query_text=user_message,
-            ),
+            _safe_memory_context(),
             _fetch_history(),
         )
 

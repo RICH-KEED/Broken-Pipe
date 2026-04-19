@@ -51,7 +51,7 @@ class Neo4jStore:
         cypher = schema_path.read_text(encoding="utf-8")
         statements = [s.strip() for s in cypher.split(";") if s.strip()]
 
-        async with self.driver.session(database="neo4j") as session:
+        async with self.driver.session() as session:
             for stmt in statements:
                 # VECTOR INDEX statements use $vector_dim
                 await session.run(stmt, vector_dim=self._cfg.vector_dim)
@@ -72,7 +72,7 @@ class Neo4jStore:
         MERGE (a:Agent {id: $id})
         ON CREATE SET a.name = coalesce($name, $id)
         """
-        async with self.driver.session(database="neo4j") as session:
+        async with self.driver.session() as session:
             await session.run(q, id=agent_id, name=name)
 
     async def ensure_conversation(self, *, conversation_id: str, user_id: str | None = None) -> None:
@@ -84,7 +84,7 @@ class Neo4jStore:
           MERGE (u)-[:HAS_CONVERSATION]->(c)
         )
         """
-        async with self.driver.session(database="neo4j") as session:
+        async with self.driver.session() as session:
             await session.run(q, cid=conversation_id, uid=user_id)
 
     async def add_message(
@@ -114,7 +114,7 @@ class Neo4jStore:
           MERGE (a)-[:SENT]->(m)
         )
         """
-        async with self.driver.session(database="neo4j") as session:
+        async with self.driver.session() as session:
             await session.run(
                 q,
                 mid=message_id,
@@ -137,7 +137,7 @@ class Neo4jStore:
         WITH m ORDER BY m.ts ASC, CASE WHEN m.role = 'user' THEN 0 ELSE 1 END ASC, m.id ASC
         RETURN m.role AS role, m.text AS text
         """
-        async with self.driver.session(database="neo4j") as session:
+        async with self.driver.session() as session:
             res = await session.run(q, cid=conversation_id, limit=limit)
             return await res.data()
 
@@ -151,7 +151,7 @@ class Neo4jStore:
         RETURN mc.id AS id
         LIMIT 1
         """
-        async with self.driver.session(database="neo4j") as session:
+        async with self.driver.session() as session:
             res = await session.run(q, cid=conversation_id, text=text)
             row = await res.single()
         if row is None:
@@ -182,7 +182,7 @@ class Neo4jStore:
           MERGE (c)-[:HAS_MEMORY]->(mc)
         )
         """
-        async with self.driver.session(database="neo4j") as session:
+        async with self.driver.session() as session:
             await session.run(
                 q,
                 id=chunk_id,
@@ -240,7 +240,7 @@ class Neo4jStore:
         ON CREATE SET e.name = ent.name, e.kind = ent.kind
         MERGE (mc)-[:MENTIONS]->(e)
         """
-        async with self.driver.session(database="neo4j") as session:
+        async with self.driver.session() as session:
             await session.run(q_entities, chunk_id=chunk_id, entities=ent_rows)
             if rel_rows:
                 q_rels = """
@@ -260,7 +260,7 @@ class Neo4jStore:
         ORDER BY mc.ts DESC
         LIMIT $limit
         """
-        async with self.driver.session(database="neo4j") as session:
+        async with self.driver.session() as session:
             res = await session.run(q, cid=conversation_id, limit=limit)
             return await res.data()
 
@@ -300,7 +300,7 @@ class Neo4jStore:
                 "cid": conversation_id,
             }
         try:
-            async with self.driver.session(database="neo4j") as session:
+            async with self.driver.session() as session:
                 res = await session.run(q, **params)
                 rows = await res.data()
             return rows
