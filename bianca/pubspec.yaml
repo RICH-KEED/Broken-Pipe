@@ -47,10 +47,8 @@ dependencies:
   shared_preferences: ^2.5.3
 
   # ── FCM (Firebase push notifications) ─────────────────────────────────────
-  # Uncomment the two lines below AFTER completing the Firebase setup checklist
-  # described in lib/core/services/fcm_service.dart.
-  # firebase_core: ^3.0.0
-  # firebase_messaging: ^15.0.0
+  firebase_core: ^3.0.0
+  firebase_messaging: ^15.0.0
 
 dev_dependencies:
   flutter_test:

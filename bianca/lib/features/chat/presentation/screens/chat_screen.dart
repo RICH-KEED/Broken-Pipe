@@ -4,8 +4,10 @@ import 'dart:ui';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/providers/agent_provider.dart';
+import '../../../../core/providers/notification_inbox_provider.dart';
 import '../../../../core/providers/proactive_provider.dart';
 import '../../../../core/services/nexus_chat_api.dart';
 import '../../../../core/services/notification_service.dart';
@@ -40,8 +42,7 @@ class _AnimatedBubbleState extends State<_AnimatedBubble>
     super.initState();
     _ctrl = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 320));
-    _opacity =
-        CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
+    _opacity = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
     _slide = Tween<Offset>(
       begin: Offset(widget.fromRight ? 0.12 : -0.12, 0.06),
       end: Offset.zero,
@@ -148,7 +149,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
-  // Separate history per agent
   final Map<AgentType, List<ChatMessage>> _messages = {
     AgentType.bianca: [],
     AgentType.eric: [],
@@ -156,6 +156,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   bool _loading = false;
   Timer? _proactiveTimer;
+  StreamSubscription<String>? _notifTapSub;
 
   String _conversationId(AgentType agent) =>
       'flutter-${agent.name.toLowerCase()}';
@@ -165,11 +166,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     NotificationService().requestPermissions();
+
+    // Switch to the tapped agent when the user taps a system notification.
+    _notifTapSub = NotificationService().onNotificationTapped.listen((agentId) {
+      final agent =
+          agentId == 'bianca' ? AgentType.bianca : AgentType.eric;
+      ref.read(currentAgentProvider.notifier).setAgent(agent);
+    });
+
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // Hydrate agent selection from disk as a safety fallback
+      // (primary hydration happens in SplashScreen).
       await ref.read(currentAgentProvider.notifier).hydrateFromDisk();
       _loadHistories();
       _checkProactive();
     });
+
     _proactiveTimer = Timer.periodic(
       const Duration(seconds: 10),
       (_) => _checkProactive(),
@@ -180,6 +192,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _proactiveTimer?.cancel();
+    _notifTapSub?.cancel();
     _textController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -197,7 +210,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     await ref.read(proactivePendingProvider.notifier).fetch();
     if (!mounted) return;
 
-    // Snapshot the list to avoid mutating state while iterating.
     final pending =
         List<ProactiveMsg>.from(ref.read(proactivePendingProvider));
     final currentAgent = ref.read(currentAgentProvider);
@@ -211,16 +223,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         });
         _scrollToEnd();
       } else {
-        // Notify for the other agent with the correct accent colour.
         final notifAgent = msg.agentId.toLowerCase() == 'bianca'
             ? AgentType.bianca
             : AgentType.eric;
+
         await NotificationService().showNotification(
           id: msg.id.hashCode,
           title: msg.agentId.toUpperCase(),
           body: msg.content,
           agent: notifAgent,
         );
+
+        // Persist to the in-app notification inbox.
+        ref.read(notificationInboxProvider.notifier).add(
+              NotificationEntry(
+                id: msg.id,
+                agentId: notifAgent.name.toLowerCase(),
+                title: msg.agentId.toUpperCase(),
+                body: msg.content,
+                receivedAt: msg.createdAt,
+              ),
+            );
       }
       await ref.read(proactivePendingProvider.notifier).markSeen(msg.id);
     }
@@ -247,8 +270,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             .map((r) => ChatMessage(r.text, r.role == 'user'))
             .toList();
         setState(() => _messages[agent] = list);
-      } on DioException catch (e) {
-        if (e.response?.statusCode == 503) continue;
+      } on DioException {
+        // Backend unreachable or returned an error — start with empty history.
+        continue;
       }
     }
     _scrollToEnd();
@@ -366,9 +390,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           itemCount: messages.length + (_loading ? 1 : 0),
                           itemBuilder: (context, index) {
                             if (_loading && index == messages.length) {
-                              return _TypingIndicator(color: currentAgent.color);
+                              return _TypingIndicator(
+                                  color: currentAgent.color);
                             }
-                            return _buildMessageBubble(messages[index], currentAgent);
+                            return _buildMessageBubble(
+                                messages[index], currentAgent);
                           },
                         ),
                 ),
@@ -423,18 +449,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
             ),
             actions: [
-              IconButton(
-                icon: const Icon(Icons.notifications_active),
-                onPressed: () {
-                  NotificationService().showNotification(
-                    id: 0,
-                    title: 'Proactive Nudge',
-                    body:
-                        'Hey, are you ready to continue our session? We have lots to cover.',
-                    agent: currentAgent,
-                  );
-                },
-              ),
+              _NotificationBell(currentAgent: currentAgent),
             ],
           ),
         ),
@@ -589,6 +604,59 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ),
         ),
       ),
+    );
+  }
+}
+
+// ─── Notification bell with unread badge ─────────────────────────────────────
+class _NotificationBell extends ConsumerWidget {
+  final AgentType currentAgent;
+  const _NotificationBell({required this.currentAgent});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unread = ref.watch(unreadNotificationCountProvider);
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        IconButton(
+          icon: const Icon(Icons.notifications_outlined),
+          onPressed: () {
+            ref.read(notificationInboxProvider.notifier).markAllRead();
+            context.push('/inbox');
+          },
+        ),
+        if (unread > 0)
+          Positioned(
+            right: 6,
+            top: 6,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: currentAgent.color,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: AppTheme.background,
+                    width: 1.5,
+                  ),
+                ),
+                constraints:
+                    const BoxConstraints(minWidth: 17, minHeight: 17),
+                child: Text(
+                  unread > 9 ? '9+' : '$unread',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 9,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

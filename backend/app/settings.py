@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     # When true, POST /v1/agents/register can add in-memory agents (dev only; not persisted).
     allow_dynamic_agent_registration: bool = False
 
+    # Path to the Firebase Admin SDK service-account JSON.
+    # Download from: Firebase Console → Project Settings → Service Accounts → Generate new private key
+    # Leave empty to disable FCM push (polling still works).
+    firebase_credentials_path: str = ""
+
 
 settings = Settings()
 

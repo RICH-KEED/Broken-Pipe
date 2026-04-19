@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
+import httpx
 from neo4j.exceptions import ServiceUnavailable
 
 from app.agents.registry import AgentRegistry
@@ -66,6 +67,16 @@ class ChatService:
             )
             return memory_context
         except ServiceUnavailable:
+            return ""
+        except (
+            httpx.ConnectError,
+            httpx.ConnectTimeout,
+            httpx.TimeoutException,
+            httpx.RemoteProtocolError,
+            OSError,
+        ):
+            # Ollama (embeddings) not reachable — skip memory context,
+            # chat still works fine without it.
             return ""
 
     async def groq_messages_for_turn(

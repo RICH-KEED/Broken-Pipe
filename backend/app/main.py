@@ -100,12 +100,24 @@ async def _startup() -> None:
         await neo4j_store.init_schema()
     except Exception:
         # Allow API to boot even if Neo4j isn't running yet.
-        # (e.g. Docker Desktop stopped). Neo4j-dependent endpoints will still error.
         pass
 
     from app.proactive.scheduler import setup_scheduler
     _sched = setup_scheduler()
     _sched.start()
+
+    # Initialise Firebase Admin SDK for FCM push notifications (optional).
+    import os
+    from app.fcm import sender as fcm
+    creds = settings.firebase_credentials_path
+    if creds and os.path.exists(creds):
+        fcm.initialize(creds)
+    else:
+        import logging
+        logging.getLogger(__name__).info(
+            "[FCM] firebase_credentials_path not set or file not found — "
+            "running without push notifications (polling still works)."
+        )
 
 
 @app.on_event("shutdown")
@@ -341,6 +353,19 @@ async def mark_proactive_seen(msg_id: str):
     """Mark a proactive message as seen."""
     from app.proactive.store import mark_seen
     await mark_seen(msg_id)
+    return {"ok": True}
+
+
+class DeviceRegisterRequest(BaseModel):
+    user_id: str = "flutter-mobile"
+    token: str
+
+
+@app.post("/v1/devices/register")
+def register_device(body: DeviceRegisterRequest):
+    """Register (or refresh) an FCM device token for push notifications."""
+    from app.fcm.device_store import register_token
+    register_token(body.user_id, body.token)
     return {"ok": True}
 
 

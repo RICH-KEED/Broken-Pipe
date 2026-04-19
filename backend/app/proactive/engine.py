@@ -57,4 +57,16 @@ async def generate_proactive_message(
         content=content,
     )
     await save_proactive_message(msg)
+
+    # Fire a real push notification if FCM is configured.
+    # Falls back gracefully to polling if not initialised.
+    from app.fcm import sender as fcm
+    if fcm.is_ready():
+        await fcm.send_to_user(
+            user_id=user_id,
+            title=agent_id.upper(),
+            body=content,
+            data={"agent_id": agent_id.lower(), "message_id": msg.id},
+        )
+
     return msg

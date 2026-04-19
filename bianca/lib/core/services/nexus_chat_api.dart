@@ -84,6 +84,22 @@ final class NexusChatApi {
     await _dio.post<void>('/v1/proactive/$msgId/seen');
   }
 
+  /// Registers this device's FCM token with the backend so the server can
+  /// send push notifications directly to this device.
+  Future<void> registerDevice({
+    required String fcmToken,
+    String userId = 'flutter-mobile',
+  }) async {
+    try {
+      await _dio.post<void>(
+        '/v1/devices/register',
+        data: <String, dynamic>{'user_id': userId, 'token': fcmToken},
+      );
+    } on DioException {
+      // Best-effort — polling still works without a registered token.
+    }
+  }
+
   /// Stores the user line as a **MemoryChunk** in Neo4j (vector search on later turns).
   /// Needs **Ollama** embeddings on the server. `extract_relations: false` avoids an extra Groq call.
   Future<void> ingestUserLine({
