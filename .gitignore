@@ -54,6 +54,12 @@ pnpm-debug.log*
 *.pfx
 secrets/
 
+# Firebase — never commit these
+firebase-service-account.json
+*-service-account.json
+google-services.json
+GoogleService-Info.plist
+
 # ------------------------------
 # Python
 # ------------------------------
